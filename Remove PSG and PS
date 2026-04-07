@@ -1,0 +1,43 @@
+List<String> names = new List<String>{'Brenda Olga', 'Rachael Miles', 'SpiderMan'};
+
+// 1. Get the users
+List<User> users = [SELECT Id, IsActive FROM User WHERE Name IN :names];
+if (users.isEmpty()) return;
+
+// Collect IDs and deactivate
+Set<Id> userIds = new Set<Id>();
+for (User u : users) {
+    u.IsActive = false;
+    userIds.add(u.Id);
+}
+
+// 2. Permission Set Assignments
+List<PermissionSetAssignment> psaToDelete = [
+    SELECT Id
+    FROM PermissionSetAssignment
+    WHERE AssigneeId IN :userIds
+];
+
+// 3. Permission Set Group Assignments (only if enabled — safe to query)
+List<SObject> psgaToDelete = new List<SObject>();
+try {
+    psgaToDelete = Database.query(
+        'SELECT Id FROM PermissionSetGroupAssignment WHERE AssigneeId IN :userIds'
+    );
+} catch (Exception e) {
+    // Object doesn’t exist in org — ignore
+}
+
+// 4. Permission Set License Assignments (UserPermissionAccess)
+List<UserPermissionAccess> plaToDelete = [
+    SELECT Id
+    FROM UserPermissionAccess
+    WHERE UserId IN :userIds
+    AND PermissionSetLicenseId != null
+];
+
+// Execute
+Database.update(users, false);
+Database.delete(psaToDelete, false);
+if (!psgaToDelete.isEmpty()) Database.delete(psgaToDelete, false);
+Database.delete(plaToDelete, false);
